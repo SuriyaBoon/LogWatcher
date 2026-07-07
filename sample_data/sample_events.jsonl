@@ -1,0 +1,20 @@
+{"TimeCreated": "2026-07-03T02:14:01", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:07", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:13", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:19", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:25", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:31", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T02:14:37", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "administrator", "IpAddress": "203.0.113.45", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T08:02:11", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "jsmith", "IpAddress": "10.0.0.15", "LogonType": 2, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T08:02:40", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "jsmith", "IpAddress": "10.0.0.15", "LogonType": 2, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T08:03:02", "EventID": 4740, "Computer": "WIN-DC01", "TargetUserName": "jsmith", "TargetDomainName": "CORP", "CallerComputerName": "WIN-DC01"}
+{"TimeCreated": "2026-07-03T09:15:00", "EventID": 4672, "Computer": "WIN-DC01", "SubjectUserName": "administrator", "PrivilegeList": "SeDebugPrivilege SeBackupPrivilege"}
+{"TimeCreated": "2026-07-03T11:47:22", "EventID": 4672, "Computer": "WIN-FILE02", "SubjectUserName": "guest", "PrivilegeList": "SeTakeOwnershipPrivilege SeDebugPrivilege"}
+{"TimeCreated": "2026-07-03T13:00:05", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T13:00:15", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T13:00:25", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T13:00:35", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T13:00:45", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T13:00:55", "EventID": 4625, "Computer": "WIN-FILE02", "TargetUserName": "backup_svc", "IpAddress": "10.0.0.5", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T19:22:10", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "mnguyen", "IpAddress": "198.51.100.23", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}
+{"TimeCreated": "2026-07-03T19:22:16", "EventID": 4625, "Computer": "WIN-DC01", "TargetUserName": "mnguyen", "IpAddress": "198.51.100.23", "LogonType": 3, "FailureReason": "Unknown user name or bad password"}

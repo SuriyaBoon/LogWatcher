@@ -1,0 +1,22 @@
+{
+  "detection": {
+    "brute_force_threshold": 5,
+    "brute_force_window_minutes": 5,
+    "brute_force_cooldown_minutes": 15,
+    "ip_allowlist": ["10.0.0.5"],
+    "admin_allowlist": ["administrator", "svc-backup", "domainadmin"]
+  },
+  "notifications": {
+    "slack_webhook_url": "https://hooks.slack.com/services/XXX/YYY/ZZZ",
+    "email": {
+      "enabled": false,
+      "smtp_host": "smtp.gmail.com",
+      "smtp_port": 587,
+      "username": "alerts@example.com",
+      "password": "app-password-here",
+      "from_addr": "alerts@example.com",
+      "to_addrs": ["soc-team@example.com"],
+      "use_tls": true
+    }
+  }
+}
