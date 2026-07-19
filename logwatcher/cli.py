@@ -113,6 +113,14 @@ def cmd_report(args: argparse.Namespace) -> int:
     if args.output:
         report_mod.write_json(summary, args.output)
         print(f"\n[+] JSON report written to {args.output}")
+    if args.alerts_output:
+        output = Path(args.alerts_output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            "".join(json.dumps(alert.to_dict(), sort_keys=True) + "\n" for alert in all_alerts),
+            encoding="utf-8",
+        )
+        print(f"\n[+] Alert JSONL written to {args.alerts_output}")
     return 0
 
 
@@ -136,12 +144,15 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--config", default="config.json", help="Path to config JSON (default: config.json)")
     rep.add_argument("--top-n", type=int, default=10, help="How many top IPs/users to list")
     rep.add_argument("-o", "--output", help="Write JSON report to this path")
+    rep.add_argument("--alerts-output", help="Write detected alerts to JSONL for downstream integrations")
     rep.set_defaults(func=cmd_report)
 
     return p
 
 
 def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     return args.func(args)
 
