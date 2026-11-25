@@ -38,7 +38,7 @@ logger = logging.getLogger("logwatcher")
 def load_config(path: str) -> dict:
     if not path or not Path(path).exists():
         return {}
-    with open(path) as f:
+    with open(path, encoding="utf-8-sig") as f:
         return json.load(f)
 
 
@@ -94,7 +94,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
 
 def _append_alert_log(path: str, alert: detectors.Alert) -> None:
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(alert.to_dict()) + "\n")
 
 

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from logwatcher import ingest, detectors, report
+from logwatcher import cli, ingest, detectors, report
 
 
 # --------------------------------------------------------------------------
@@ -98,6 +98,45 @@ def test_read_batch_skips_events_with_invalid_timestamps(tmp_path):
     events = ingest.read_batch(str(p))
     assert [e.event_id for e in events] == [4740]
     assert events[0].time_created.tzinfo is not None
+
+
+# --------------------------------------------------------------------------
+# ingest — encoding / BOM / unicode
+# --------------------------------------------------------------------------
+
+def test_read_batch_consumes_utf8_bom_and_keeps_first_line(tmp_path):
+    # PowerShell 5.1 Out-File -Encoding utf8 writes a UTF-8 BOM (EF BB BF).
+    p = tmp_path / "events.jsonl"
+    data = (
+        '{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625,'
+        ' "Computer": "W1", "IpAddress": "203.0.113.45"}\n'
+        '{"TimeCreated": "2026-07-03T10:01:00", "EventID": 4740, "Computer": "W1"}\n'
+    )
+    p.write_text(data, encoding="utf-8-sig")
+    events = ingest.read_batch(str(p))
+    assert len(events) == 2
+    assert events[0].event_id == 4625
+    assert events[0].ip_address == "203.0.113.45"
+    assert events[1].event_id == 4740
+
+
+def test_read_batch_round_trips_thai_username(tmp_path):
+    p = tmp_path / "events.jsonl"
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625, "Computer": "W1",'
+        ' "TargetUserName": "สมชาย", "IpAddress": "203.0.113.45"}\n',
+        encoding="utf-8",
+    )
+    events = ingest.read_batch(str(p))
+    assert len(events) == 1
+    assert events[0].target_user == "สมชาย"
+
+
+def test_load_config_reads_utf8_bom_config(tmp_path):
+    cfg = tmp_path / "config.json"
+    cfg.write_text('{"detection": {"brute_force_threshold": 3}}\n', encoding="utf-8-sig")
+    config = cli.load_config(str(cfg))
+    assert config == {"detection": {"brute_force_threshold": 3}}
 
 
 def test_mixed_offset_events_do_not_break_engine_or_summary(tmp_path):

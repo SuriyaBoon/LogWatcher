@@ -119,7 +119,7 @@ def _normalize_ip(value: Optional[str]) -> Optional[str]:
 def read_batch(path: str) -> List[Event]:
     """Read every event currently in the JSONL file (report / replay mode)."""
     events = []
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -140,7 +140,7 @@ def tail_events(path: str, poll_interval: float = 2.0) -> Iterator[Event]:
     p = Path(path)
     p.touch(exist_ok=True)
 
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
         f.seek(0, 2)  # seek to end
         while True:
             line = f.readline()
