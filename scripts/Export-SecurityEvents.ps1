@@ -47,16 +47,21 @@ if (-not (Test-Path $outDir)) {
 # Resume from the last bookmarked time, or default to 15 minutes ago
 # on first run so we don't dump the entire event log history.
 if (Test-Path $BookmarkPath) {
-    $since = Get-Content $BookmarkPath -Raw | Get-Date
+    $rawBookmark = Get-Content $BookmarkPath -Raw
+    if ([string]::IsNullOrWhiteSpace($rawBookmark)) {
+        $since = [DateTimeOffset]::UtcNow.AddMinutes(-15)
+    } else {
+        $since = [DateTimeOffset]::Parse($rawBookmark.Trim(), [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+    }
 } else {
-    $since = (Get-Date).AddMinutes(-15)
+    $since = [DateTimeOffset]::UtcNow.AddMinutes(-15)
 }
 
 $filterXml = @"
 <QueryList>
   <Query Id="0" Path="Security">
     <Select Path="Security">
-      *[System[(EventID=4625 or EventID=4740 or EventID=4672) and TimeCreated[@SystemTime&gt;='$($since.ToUniversalTime().ToString("o"))']]]
+      *[System[(EventID=4625 or EventID=4740 or EventID=4672) and TimeCreated[@SystemTime&gt;='$($since.LocalDateTime.ToString("o"))']]]
     </Select>
   </Query>
 </QueryList>
@@ -69,6 +74,10 @@ try {
     $events = @()
 }
 
+# Strictly filter to events strictly AFTER the bookmark (UtcTicks)
+$events = @($events | Where-Object { ([DateTimeOffset]$_.TimeCreated).UtcTicks -gt $since.UtcTicks } | Sort-Object TimeCreated)
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $latestTime = $since
 $records = foreach ($evt in $events) {
     $xml = [xml]$evt.ToXml()
@@ -89,15 +98,22 @@ $records = foreach ($evt in $events) {
         PrivilegeList    = $data["PrivilegeList"]
     }
 
-    if ($evt.TimeCreated -gt $latestTime) { $latestTime = $evt.TimeCreated }
+    if ([DateTimeOffset]$evt.TimeCreated -gt $latestTime) { $latestTime = [DateTimeOffset]$evt.TimeCreated }
     $record | ConvertTo-Json -Compress
 }
 
 if ($records) {
-    $records | Out-File -FilePath $OutputPath -Append -Encoding utf8
+    # Ensure output directory exists
+    $outDir = Split-Path -Path $OutputPath -Parent
+    if (-not (Test-Path $outDir)) {
+        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+    }
+    [System.IO.File]::AppendAllText($OutputPath, ($records -join [Environment]::NewLine) + [Environment]::NewLine, $utf8NoBom)
     Write-Host "[+] Exported $($records.Count) event(s) to $OutputPath"
 } else {
     Write-Host "[*] No new matching events since $since"
 }
 
-$latestTime.ToString("o") | Set-Content -Path $BookmarkPath
+if ($records) {
+    [System.IO.File]::WriteAllText($BookmarkPath, $latestTime.ToString("o"), $utf8NoBom)
+}
