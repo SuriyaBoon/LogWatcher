@@ -30,6 +30,7 @@ Export-SecurityEvents.ps1 pulls out of Get-WinEvent:
 """
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -136,17 +137,56 @@ def tail_events(path: str, poll_interval: float = 2.0) -> Iterator[Event]:
     Continuously yield new events appended to the JSONL file, like `tail -f`.
     Intended for the near-real-time watch mode. Starts at the end of the
     file so a fresh run doesn't replay historical events as new alerts.
+
+    Handles:
+    - Partial lines (buffers until newline arrives)
+    - File rotation/replacement (detects inode change)
+    - File truncation (detects size <= offset after baseline established)
     """
     p = Path(path)
     p.touch(exist_ok=True)
 
-    with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
-        f.seek(0, 2)  # seek to end
-        while True:
-            line = f.readline()
-            if not line:
-                time.sleep(poll_interval)
-                continue
+    partial = ""
+    offset = 0
+    file_id = None
+    baseline = False  # True after first seek-to-end
+
+    while True:
+        try:
+            st = p.stat()
+        except OSError:
+            time.sleep(poll_interval)
+            continue
+
+        current_id = (st.st_dev, st.st_ino)
+        if file_id is None:
+            # First open: seek to end
+            file_id = current_id
+            offset = st.st_size
+            baseline = True
+        elif current_id != file_id or (baseline and st.st_size < offset):
+            # File rotated (new inode) or truncated (size decreased after baseline)
+            file_id = current_id
+            offset = 0
+            partial = ""
+
+        if st.st_size < offset:
+            time.sleep(poll_interval)
+            continue
+
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
+            f.seek(offset)
+            chunk = f.read()
+            offset = f.tell()
+
+        if not chunk:
+            time.sleep(poll_interval)
+            continue
+
+        data = partial + chunk
+        lines = data.split("\n")
+        partial = lines[-1]
+        for line in lines[:-1]:
             line = line.strip()
             if not line:
                 continue
@@ -154,3 +194,6 @@ def tail_events(path: str, poll_interval: float = 2.0) -> Iterator[Event]:
                 yield Event.from_json_line(line)
             except (json.JSONDecodeError, KeyError, ValueError):
                 continue
+
+        if not chunk.endswith("\n"):
+            time.sleep(poll_interval)

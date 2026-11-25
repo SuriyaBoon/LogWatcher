@@ -7,6 +7,7 @@ Run with: pytest tests/ -v
 import json
 import tempfile
 import textwrap
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -340,3 +341,134 @@ def test_alert_log_parent_directory_created(tmp_path, monkeypatch):
     rc = cli.main(["watch", "--events", str(events_file), "--alert-log", str(alert_log)])
     assert rc == 0
     assert alert_log.parent.exists()
+
+
+# --------------------------------------------------------------------------
+# ingest — tail_events buffering & rotation
+# --------------------------------------------------------------------------
+
+def test_tail_events_buffers_partial_line(tmp_path):
+    """Half-written line should be buffered and only yielded once complete."""
+    import threading
+    import time
+    
+    p = tmp_path / "events.jsonl"
+    p.write_text("")
+    
+    events_collected = []
+    done = threading.Event()
+    
+    def consumer():
+        try:
+            for event in ingest.tail_events(str(p), poll_interval=0.01):
+                events_collected.append(event)
+                if len(events_collected) >= 1:
+                    break
+        except Exception:
+            pass
+        finally:
+            done.set()
+    
+    t = threading.Thread(target=consumer, daemon=True)
+    t.start()
+    
+    # Wait for tailer to start and seek to end
+    time.sleep(0.05)
+    
+    # Write a partial line (no newline)
+    p.write_text('{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625, "Computer": "W1"', encoding="utf-8")
+    time.sleep(0.05)
+    
+    # Now complete the line
+    p.write_text('{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625, "Computer": "W1"}\n', encoding="utf-8")
+    
+    # Wait for consumer to collect
+    assert done.wait(timeout=2.0), "tail_events did not yield event in time"
+    assert len(events_collected) == 1
+    assert events_collected[0].event_id == 4625
+
+
+def test_tail_events_handles_truncation(tmp_path):
+    """If file is truncated (size decreases), should resume from beginning of new content."""
+    import threading
+    import time
+    
+    p = tmp_path / "events.jsonl"
+    # Write initial events (longer line)
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625, "Computer": "W1", "ExtraField": "this_is_a_longer_line_to_ensure_size_decrease"}\n',
+        encoding="utf-8",
+    )
+    
+    events_collected = []
+    done = threading.Event()
+    
+    def consumer():
+        try:
+            for event in ingest.tail_events(str(p), poll_interval=0.01):
+                events_collected.append(event)
+                if len(events_collected) >= 1:
+                    break
+        except Exception:
+            pass
+        finally:
+            done.set()
+    
+    t = threading.Thread(target=consumer, daemon=True)
+    t.start()
+    
+    # Wait for tailer to start and seek to end
+    time.sleep(0.05)
+    
+    # Truncate to smaller file (simulating copytruncate pattern)
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:01:00", "EventID": 4740, "Computer": "W1"}\n',
+        encoding="utf-8",
+    )
+    
+    assert done.wait(timeout=2.0), "tail_events did not yield event after truncation"
+    assert len(events_collected) == 1
+    assert events_collected[0].event_id == 4740
+
+
+def test_tail_events_handles_replacement(tmp_path):
+    """If file is replaced (new inode), should read new content from start."""
+    import threading
+    import time
+    
+    p = tmp_path / "events.jsonl"
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:00:00", "EventID": 4625, "Computer": "W1"}\n',
+        encoding="utf-8",
+    )
+    
+    events_collected = []
+    done = threading.Event()
+    
+    def consumer():
+        try:
+            for event in ingest.tail_events(str(p), poll_interval=0.01):
+                events_collected.append(event)
+                if len(events_collected) >= 1:
+                    break
+        except Exception:
+            pass
+        finally:
+            done.set()
+    
+    t = threading.Thread(target=consumer, daemon=True)
+    t.start()
+    
+    # Wait for tailer to start and seek to end
+    time.sleep(0.05)
+    
+    # Replace file (simulating logrotate with copytruncate or new file)
+    p.unlink()
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:01:00", "EventID": 4740, "Computer": "W1"}\n',
+        encoding="utf-8",
+    )
+    
+    assert done.wait(timeout=2.0), "tail_events did not yield event after replacement"
+    assert len(events_collected) == 1
+    assert events_collected[0].event_id == 4740
