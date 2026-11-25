@@ -293,3 +293,50 @@ def test_build_summary_handles_empty_events():
     summary = report.build_summary([], alerts=[])
     assert summary.total_events == 0
     assert summary.top_offending_ips == []
+
+
+# --------------------------------------------------------------------------
+# cli — config loading & flag shadowing
+# --------------------------------------------------------------------------
+
+def test_config_resolved_before_and_after_subcommand():
+    parser = cli.build_parser()
+    # --config before subcommand must survive subparser defaults
+    args = parser.parse_args(["--config", "C:/cfg.json", "watch", "--events", "e.jsonl"])
+    assert args.config == "C:/cfg.json"
+    # --config after subcommand must also win
+    args = parser.parse_args(["watch", "--config", "C:/cfg2.json", "--events", "e.jsonl"])
+    assert args.config == "C:/cfg2.json"
+    # neither supplied -> default "config.json"
+    args = parser.parse_args(["watch", "--events", "e.jsonl"])
+    assert args.config == "config.json"
+
+
+def test_missing_config_warns_and_uses_defaults(tmp_path, caplog):
+    cfg = tmp_path / "missing.json"
+    assert cli.load_config(str(cfg)) == {}
+    assert "Config file not found" in caplog.text
+
+
+def test_invalid_config_exits_code_2(tmp_path):
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{not valid json", encoding="utf-8")
+    events = tmp_path / "events.jsonl"
+    events.write_text("")
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--config", str(cfg), "report", "--events", str(events)])
+    assert exc_info.value.code == 2
+
+
+def test_alert_log_parent_directory_created(tmp_path, monkeypatch):
+    alert_log = tmp_path / "nested" / "dir" / "alerts.jsonl"
+    events_file = tmp_path / "events.jsonl"
+    events_file.write_text("")
+
+    def fake_tail(path, poll_interval=2.0):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(ingest, "tail_events", fake_tail)
+    rc = cli.main(["watch", "--events", str(events_file), "--alert-log", str(alert_log)])
+    assert rc == 0
+    assert alert_log.parent.exists()

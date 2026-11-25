@@ -36,10 +36,29 @@ logger = logging.getLogger("logwatcher")
 
 
 def load_config(path: str) -> dict:
+    """Load a JSON config file.
+
+    Missing file -> returns ``{}`` after logging a warning (defaults apply,
+    no notification channels). Invalid JSON or unreadable file -> raises
+    ``SystemExit(2)`` with a clear message on stderr so a broken config
+    never silently degrades monitoring.
+    """
     if not path or not Path(path).exists():
+        logger.warning(
+            "Config file not found: %s — running with defaults (no "
+            "notification channels).",
+            path,
+        )
         return {}
-    with open(path, encoding="utf-8-sig") as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(
+            f"[!] Error reading config file {path}: {exc}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
 
 
 def build_engine(config: dict) -> detectors.DetectionEngine:
@@ -78,6 +97,15 @@ def cmd_watch(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     engine = build_engine(config)
     notif = build_notifier(config)
+
+    if not notif.slack and not notif.email:
+        logger.warning(
+            "No notification channels configured — alerts will only be "
+            "written to the console/log."
+        )
+
+    if args.alert_log:
+        Path(args.alert_log).parent.mkdir(parents=True, exist_ok=True)
 
     logger.info("Watching %s for new events (Ctrl+C to stop)...", args.events)
     try:
@@ -134,14 +162,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     watch = sub.add_parser("watch", help="Tail events and alert in near-real-time")
     watch.add_argument("--events", required=True, help="Path to the JSONL event export")
-    watch.add_argument("--config", default="config.json", help="Path to config JSON (default: config.json)")
+    watch.add_argument("--config", default=argparse.SUPPRESS, help="Path to config JSON (default: config.json)")
     watch.add_argument("--poll-interval", type=float, default=2.0, help="Seconds between file polls")
     watch.add_argument("--alert-log", help="Append fired alerts to this JSONL file")
     watch.set_defaults(func=cmd_watch)
 
     rep = sub.add_parser("report", help="Generate a summary report from a batch of events")
     rep.add_argument("--events", required=True, help="Path to the JSONL event export")
-    rep.add_argument("--config", default="config.json", help="Path to config JSON (default: config.json)")
+    rep.add_argument("--config", default=argparse.SUPPRESS, help="Path to config JSON (default: config.json)")
     rep.add_argument("--top-n", type=int, default=10, help="How many top IPs/users to list")
     rep.add_argument("-o", "--output", help="Write JSON report to this path")
     rep.add_argument("--alerts-output", help="Write detected alerts to JSONL for downstream integrations")
