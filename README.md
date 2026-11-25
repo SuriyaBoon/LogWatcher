@@ -58,6 +58,15 @@ No third-party Python dependencies required — built entirely on the
 standard library (`smtplib`, `urllib`, `collections.deque` for the
 sliding window). `pytest` is only needed to run the test suite.
 
+On Windows, PowerShell is the natural shell:
+
+```powershell
+git clone https://github.com/SuriyaBoon/logwatcher.git
+cd logwatcher
+pip install -e .
+Copy-Item config.example.json config.json   # then edit thresholds / webhook / SMTP
+```
+
 ## Usage
 
 ### Report mode (batch / end-of-day summary)
@@ -100,9 +109,22 @@ threshold.
 # for both the exporter and the watcher.
 .\scripts\Install-LogWatcher.ps1 -InstallDir C:\LogWatcher
 
+# Optional: point at a specific interpreter and source checkout.
+.\scripts\Install-LogWatcher.ps1 -InstallDir C:\LogWatcher `
+    -PythonPath "C:\Python312\python.exe" -SourceRoot "C:\src\logwatcher"
+
 # Or run the exporter manually / on a schedule of your choosing:
 .\scripts\Export-SecurityEvents.ps1 -OutputPath C:\LogWatcher\events.jsonl
 ```
+
+The installer copies the `logwatcher` package files into
+`C:\LogWatcher\logwatcher\` (no `pip install` against the source tree, so
+the checkout stays clean), seeds `C:\LogWatcher\config.json` from
+`config.example.json` **only if it does not already exist**, resolves the
+Python interpreter to an absolute path so the `SYSTEM` account does not
+depend on a user `PATH`, and verifies that `logwatcher.cli` imports before
+registering any Scheduled Task. The watcher task runs Python with `-B`
+so no `__pycache__` is written into the install directory.
 
 `Export-SecurityEvents.ps1` uses a bookmark file so repeated runs only
 export new events — safe to schedule every minute via Task Scheduler.
