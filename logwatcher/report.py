@@ -10,7 +10,7 @@ account.
 import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List
 
 from .detectors import (
@@ -87,7 +87,7 @@ class SummaryReport:
 
 def build_summary(events: List[Event], alerts: List[Alert], top_n: int = 10) -> SummaryReport:
     if not events:
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         return SummaryReport(now, now, 0, 0, 0, 0, [], [], [], len(alerts))
 
     times = [e.time_created for e in events]

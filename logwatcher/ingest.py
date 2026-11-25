@@ -30,15 +30,22 @@ Export-SecurityEvents.ps1 pulls out of Get-WinEvent:
 """
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, List, Optional
 
 
 @dataclass
 class Event:
+    """A single ingested event.
+
+    ``time_created`` is always timezone-aware UTC (see :func:`_parse_time`),
+    so events from different sources are directly comparable.
+    """
+
     time_created: datetime
     event_id: int
     computer: str
@@ -68,18 +75,37 @@ class Event:
 
 
 def _parse_time(value: Optional[str]) -> datetime:
-    if not value:
-        return datetime.now()
-    # Accept both ISO-8601 with and without microseconds/timezone.
-    for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S%z"):
-        try:
-            return datetime.strptime(value, fmt)
-        except ValueError:
-            continue
+    """Parse a ``TimeCreated`` value into a timezone-aware UTC datetime.
+
+    Windows PowerShell writes ``DateTime.ToString("o")`` values with seven
+    fractional digits and a UTC offset, e.g.
+    ``2026-07-03T10:15:32.1234567+07:00``.  ``datetime.fromisoformat``
+    only tolerates more than six fractional digits from Python 3.11, so the
+    fraction is truncated first.  Values without an offset are interpreted
+    as UTC.
+
+    A malformed timestamp raises ``ValueError`` instead of silently
+    becoming the current time — callers skip the bad record rather than
+    invent data.
+    """
+    if not value or not isinstance(value, str):
+        raise ValueError(f"invalid TimeCreated: {value!r}")
+
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+
+    # Truncate >6 fractional digits, keeping any timezone suffix intact.
+    text = re.sub(r"\.(\d{7,})", lambda m: "." + m.group(1)[:6], text, count=1)
+
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return datetime.now()
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"invalid TimeCreated: {value!r}") from exc
+
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def _normalize_ip(value: Optional[str]) -> Optional[str]:

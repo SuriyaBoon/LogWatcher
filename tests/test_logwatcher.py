@@ -7,7 +7,7 @@ Run with: pytest tests/ -v
 import json
 import tempfile
 import textwrap
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -32,7 +32,8 @@ def test_event_from_json_line_parses_core_fields():
     assert event.event_id == 4625
     assert event.target_user == "administrator"
     assert event.ip_address == "203.0.113.45"
-    assert event.time_created == datetime(2026, 7, 3, 10, 15, 32)
+    assert event.time_created == datetime(2026, 7, 3, 10, 15, 32, tzinfo=timezone.utc)
+    assert event.time_created.tzinfo is not None
 
 
 def test_normalize_ip_drops_local_placeholders():
@@ -56,11 +57,85 @@ def test_read_batch_skips_malformed_lines(tmp_path):
 
 
 # --------------------------------------------------------------------------
+# ingest — timestamps (always timezone-aware UTC)
+# --------------------------------------------------------------------------
+
+def test_parse_time_handles_dotnet_seven_digit_fraction_with_offset():
+    # PowerShell's DateTime.ToString("o") emits 7 fractional digits + offset.
+    event = ingest.Event.from_json_line(json.dumps({
+        "TimeCreated": "2026-07-03T10:15:32.1234567+07:00",
+        "EventID": 4625,
+        "Computer": "WIN-DC01",
+    }))
+    assert event.time_created == datetime(2026, 7, 3, 3, 15, 32, 123456, tzinfo=timezone.utc)
+    assert event.time_created.tzinfo is not None
+
+
+def test_parse_time_treats_naive_values_as_utc():
+    event = ingest.Event.from_json_line(json.dumps({
+        "TimeCreated": "2026-07-03T02:14:01",
+        "EventID": 4625,
+        "Computer": "WIN-DC01",
+    }))
+    assert event.time_created == datetime(2026, 7, 3, 2, 14, 1, tzinfo=timezone.utc)
+    assert event.time_created.tzinfo is timezone.utc
+
+
+def test_invalid_timestamp_raises_value_error():
+    for bad in (None, "", "not-a-time"):
+        line = json.dumps({"TimeCreated": bad, "EventID": 4625, "Computer": "W1"})
+        with pytest.raises(ValueError):
+            ingest.Event.from_json_line(line)
+
+
+def test_read_batch_skips_events_with_invalid_timestamps(tmp_path):
+    p = tmp_path / "events.jsonl"
+    p.write_text(
+        '{"TimeCreated": "not-a-time", "EventID": 4625, "Computer": "W1"}\n'
+        '{"EventID": 4625, "Computer": "W1"}\n'
+        '{"TimeCreated": "2026-07-03T10:01:00", "EventID": 4740, "Computer": "W1"}\n'
+    )
+    events = ingest.read_batch(str(p))
+    assert [e.event_id for e in events] == [4740]
+    assert events[0].time_created.tzinfo is not None
+
+
+def test_mixed_offset_events_do_not_break_engine_or_summary(tmp_path):
+    p = tmp_path / "events.jsonl"
+    p.write_text(
+        '{"TimeCreated": "2026-07-03T10:00:00+07:00", "EventID": 4625,'
+        ' "Computer": "W1", "IpAddress": "203.0.113.45"}\n'
+        '{"TimeCreated": "2026-07-03T02:59:00", "EventID": 4625,'
+        ' "Computer": "W1", "IpAddress": "203.0.113.45"}\n'
+        '{"TimeCreated": "2026-07-03T02:59:30+00:00", "EventID": 4740,'
+        ' "Computer": "W1", "TargetUserName": "jsmith"}\n'
+    )
+    events = ingest.read_batch(str(p))
+    assert len(events) == 3
+    assert all(e.time_created.tzinfo is not None for e in events)
+
+    engine = detectors.DetectionEngine.with_defaults(threshold=2)
+    alerts = []
+    for event in events:
+        alerts.extend(engine.process(event))
+
+    summary = report.build_summary(events, alerts)
+    assert summary.total_events == 3
+    assert summary.failed_logons == 2
+    assert summary.lockouts == 1
+    # one brute-force alert (2 failures inside the window) + one lockout alert
+    assert summary.alerts_fired == 2
+    assert sorted(a.kind for a in alerts) == ["account_lockout", "brute_force"]
+    assert summary.period_start.tzinfo is not None
+    assert summary.period_end >= summary.period_start
+
+
+# --------------------------------------------------------------------------
 # detectors — brute force
 # --------------------------------------------------------------------------
 
 def _event(event_id, minute_offset=0, ip="203.0.113.45", user="administrator", **kwargs):
-    base = datetime(2026, 7, 3, 12, 0, 0)
+    base = datetime(2026, 7, 3, 12, 0, 0, tzinfo=timezone.utc)
     return ingest.Event(
         time_created=base + timedelta(seconds=minute_offset),
         event_id=event_id,
