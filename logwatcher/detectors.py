@@ -134,7 +134,12 @@ class PrivilegeEscalationDetector:
         if event.event_id != EVENT_PRIVILEGE_ASSIGNED:
             return None
 
-        user = (event.subject_user or "").lower()
+        # Ignore events with missing, empty, or placeholder SubjectUserName
+        subject = (event.subject_user or "").strip()
+        if not subject or subject == "-":
+            return None
+
+        user = subject.lower()
         if user in self.admin_allowlist:
             return None  # expected — known admin/service account
 

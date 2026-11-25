@@ -272,6 +272,28 @@ def test_privilege_escalation_allowlist_is_case_insensitive():
 
 
 # --------------------------------------------------------------------------
+# detectors — privilege escalation edge cases (T-06)
+# --------------------------------------------------------------------------
+
+def test_privilege_escalation_ignores_missing_subject_user():
+    det = detectors.PrivilegeEscalationDetector(admin_allowlist=set())
+    event = _event(4672, subject_user=None)
+    assert det.process(event) is None
+
+
+def test_privilege_escalation_ignores_empty_subject_user():
+    det = detectors.PrivilegeEscalationDetector(admin_allowlist=set())
+    event = _event(4672, subject_user="")
+    assert det.process(event) is None
+
+
+def test_privilege_escalation_ignores_placeholder_dash_subject_user():
+    det = detectors.PrivilegeEscalationDetector(admin_allowlist=set())
+    event = _event(4672, subject_user="-")
+    assert det.process(event) is None
+
+
+# --------------------------------------------------------------------------
 # report
 # --------------------------------------------------------------------------
 
