@@ -11,7 +11,7 @@
     them as one JSON object per line.
 
     Designed to run repeatedly (e.g. every minute via a Scheduled Task
-    — see Install-LogWatcher.ps1). Uses a bookmark file to track the
+    - see Install-LogWatcher.ps1). Uses a bookmark file to track the
     last exported event time so re-runs only pick up new events,
     keeping the export idempotent and cheap to run frequently.
 
@@ -20,7 +20,7 @@
 
 .PARAMETER BookmarkPath
     Path to the file that tracks the last export timestamp. Default:
-    C:\LogWatcher\.bookmark
+    same directory as OutputPath with name ".bookmark"
 
 .EXAMPLE
     .\Export-SecurityEvents.ps1
@@ -31,7 +31,7 @@
 
 param(
     [string]$OutputPath = "C:\LogWatcher\events.jsonl",
-    [string]$BookmarkPath = "C:\LogWatcher\.bookmark"
+    [string]$BookmarkPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +42,17 @@ $EventIds = 4625, 4740, 4672
 $outDir = Split-Path -Path $OutputPath -Parent
 if (-not (Test-Path $outDir)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+}
+
+# Resolve BookmarkPath if not specified
+if ([string]::IsNullOrWhiteSpace($BookmarkPath)) {
+    $BookmarkPath = Join-Path $outDir ".bookmark"
+}
+
+# Ensure bookmark directory exists
+$bookmarkDir = Split-Path -Path $BookmarkPath -Parent
+if (-not (Test-Path $bookmarkDir)) {
+    New-Item -ItemType Directory -Path $bookmarkDir -Force | Out-Null
 }
 
 # Resume from the last bookmarked time, or default to 15 minutes ago
@@ -57,18 +68,15 @@ if (Test-Path $BookmarkPath) {
     $since = [DateTimeOffset]::UtcNow.AddMinutes(-15)
 }
 
-$filterXml = @"
-<QueryList>
-  <Query Id="0" Path="Security">
-    <Select Path="Security">
-      *[System[(EventID=4625 or EventID=4740 or EventID=4672) and TimeCreated[@SystemTime&gt;='$($since.LocalDateTime.ToString("o"))']]]
-    </Select>
-  </Query>
-</QueryList>
-"@
+# Use FilterHashtable with StartTime (local) - avoids UTC/LocalDateTime and calendar formatting issues
+$filterHashtable = @{
+    LogName   = 'Security'
+    Id        = $EventIds
+    StartTime = $since.LocalDateTime
+}
 
 try {
-    $events = Get-WinEvent -FilterXml $filterXml -ErrorAction SilentlyContinue
+    $events = Get-WinEvent -FilterHashtable $filterHashtable -ErrorAction SilentlyContinue
 } catch {
     # No matching events is not an error condition for us
     $events = @()
@@ -79,7 +87,7 @@ $events = @($events | Where-Object { ([DateTimeOffset]$_.TimeCreated).UtcTicks -
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $latestTime = $since
-$records = foreach ($evt in $events) {
+$records = @(foreach ($evt in $events) {
     $xml = [xml]$evt.ToXml()
     $data = @{}
     foreach ($d in $xml.Event.EventData.Data) {
@@ -87,12 +95,12 @@ $records = foreach ($evt in $events) {
     }
 
     $record = [ordered]@{
-        TimeCreated      = $evt.TimeCreated.ToString("o")
+        TimeCreated      = ([DateTimeOffset]$evt.TimeCreated).ToString("o", [System.Globalization.CultureInfo]::InvariantCulture)
         EventID          = $evt.Id
         Computer         = $evt.MachineName
         TargetUserName   = $data["TargetUserName"]
         IpAddress        = $data["IpAddress"]
-        LogonType        = $data["LogonType"]
+        LogonType        = if ($data["LogonType"]) { [int]$data["LogonType"] } else { $null }
         FailureReason    = $data["FailureReason"]
         SubjectUserName  = $data["SubjectUserName"]
         PrivilegeList    = $data["PrivilegeList"]
@@ -100,7 +108,7 @@ $records = foreach ($evt in $events) {
 
     if ([DateTimeOffset]$evt.TimeCreated -gt $latestTime) { $latestTime = [DateTimeOffset]$evt.TimeCreated }
     $record | ConvertTo-Json -Compress
-}
+})
 
 if ($records) {
     # Ensure output directory exists
@@ -115,5 +123,5 @@ if ($records) {
 }
 
 if ($records) {
-    [System.IO.File]::WriteAllText($BookmarkPath, $latestTime.ToString("o"), $utf8NoBom)
+    [System.IO.File]::WriteAllText($BookmarkPath, $latestTime.ToString("o", [System.Globalization.CultureInfo]::InvariantCulture), $utf8NoBom)
 }
